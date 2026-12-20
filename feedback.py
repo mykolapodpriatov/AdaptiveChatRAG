@@ -44,7 +44,17 @@ def parse_feedback_callback(data: str) -> tuple[str, int]:
     return action, int(raw_id)
 
 
-def save_feedback(chat_id: int, user_id: str, is_positive: bool, correction: str, document_ids: list):
+def save_feedback(
+    chat_id: int,
+    user_id: str,
+    is_positive: bool,
+    correction: str,
+    document_ids: list,
+    question: str | None = None,
+):
+    stored_question = question.strip() if isinstance(question, str) else None
+    if not stored_question:
+        stored_question = None
     db = SessionLocal()
     try:
         feedback = Feedback(
@@ -53,7 +63,8 @@ def save_feedback(chat_id: int, user_id: str, is_positive: bool, correction: str
             is_positive=is_positive,
             correction=correction,
             # Coerce ids to str so non-string ids (e.g. ints) don't raise TypeError.
-            document_ids=encode_document_ids(document_ids)
+            document_ids=encode_document_ids(document_ids),
+            question=stored_question,
         )
         db.add(feedback)
         db.commit()
