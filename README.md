@@ -44,6 +44,9 @@ The arithmetic lives in `ranking.py`, free of the database and of LangChain, so
 the shape of the penalty is unit-tested directly.
 
 Tunable with `DEMOTION_CEILING`, `PENALTY_HALF_LIFE_DAYS` and `OVERFETCH_FACTOR`.
+The running values are on `GET /stats/ranking` (same admin key as the other
+admin routes): `demotion_ceiling`, `half_life_days`, and `overfetch_factor`.
+Those are the numbers this process imported, not a fresh read of the environment.
 
 ## Installation
 
