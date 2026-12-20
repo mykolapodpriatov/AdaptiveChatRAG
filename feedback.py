@@ -100,6 +100,16 @@ def save_feedback(
         stored_question = None
     db = SessionLocal()
     try:
+        # chat_id is the bot message id. A second thumbs-down on that message
+        # is the same vote, so it does not add another penalty.
+        if not is_positive:
+            already = (
+                db.query(Feedback)
+                .filter(Feedback.chat_id == chat_id, Feedback.is_positive.is_(False))
+                .first()
+            )
+            if already is not None:
+                return
         feedback = Feedback(
             chat_id=chat_id,
             user_id=user_id,
