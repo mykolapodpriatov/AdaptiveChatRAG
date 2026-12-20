@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 from database import (
     DocumentPenalty,
+    Feedback,
     SessionLocal,
     fetch_document_penalties,
     record_negative_documents,
@@ -60,15 +61,40 @@ def test_a_thumbs_up_records_nothing(monkeypatch):
     assert _penalties() == {}
 
 
-def test_repeated_thumbs_down_accumulates(monkeypatch):
+def test_thumbs_down_on_different_messages_accumulates(monkeypatch):
     _stub_rag(monkeypatch)
 
-    for _ in range(3):
+    for message_id in (1, 2, 3):
         save_feedback(
-            chat_id=1, user_id="u", is_positive=False, correction="", document_ids=["doc-a"]
+            chat_id=message_id,
+            user_id="u",
+            is_positive=False,
+            correction="",
+            document_ids=["doc-a"],
         )
 
     assert _penalties()["doc-a"].negative_count == 3
+
+
+def test_a_second_vote_on_the_same_message_moves_the_penalty_once(monkeypatch):
+    _stub_rag(monkeypatch)
+
+    save_feedback(
+        chat_id=9, user_id="u", is_positive=False, correction="", document_ids=["doc-a"]
+    )
+    save_feedback(
+        chat_id=9, user_id="u", is_positive=False, correction="again", document_ids=["doc-a"]
+    )
+
+    assert _penalties()["doc-a"].negative_count == 1
+    db = SessionLocal()
+    try:
+        rows = db.query(DocumentPenalty).count()
+        votes = db.query(Feedback).filter(Feedback.chat_id == 9).count()
+    finally:
+        db.close()
+    assert rows == 1
+    assert votes == 1
 
 
 def test_one_answer_citing_a_document_twice_counts_once():
