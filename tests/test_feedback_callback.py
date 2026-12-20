@@ -21,7 +21,7 @@ import types
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
-from database import ChatHistory, Feedback, SessionLocal, encode_document_ids
+from database import ChatHistory, DocumentPenalty, Feedback, SessionLocal, encode_document_ids
 
 # A non-mock token so bot.py's import-time guard does not raise.
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token-not-mock")
@@ -310,6 +310,38 @@ def test_correction_with_empty_text_still_saves_feedback():
     message.answer.assert_awaited_once_with(
         "Thanks — feedback recorded without a correction."
     )
+
+
+def test_mixed_callback_drops_an_uncited_id_and_names_it(monkeypatch):
+    """A named id the message never cited is not stored and gets no penalty."""
+    import bot
+
+    _stub_rag(monkeypatch)
+
+    history_id = _make_bot_history_row(["doc-a"])
+    query = _fake_callback_query(
+        f"fb_dislike_{history_id}:doc-a,doc-ghost",
+        message=_fake_message(),
+    )
+    state = _FakeFSMContext()
+    asyncio.run(bot.process_callback_feedback(query, state))
+
+    assert state.data["document_ids"] == ["doc-a"]
+    query.answer.assert_awaited_once_with(
+        "Ignored documents this message did not cite: doc-ghost."
+    )
+
+    asyncio.run(bot.handle_feedback_correction(_fake_message("the right answer"), state))
+
+    db = SessionLocal()
+    try:
+        row = db.query(Feedback).one()
+        penalties = db.query(DocumentPenalty).all()
+    finally:
+        db.close()
+
+    assert row.document_ids == "doc-a"
+    assert [item.document_id for item in penalties] == ["doc-a"]
 
 
 def test_dislike_then_correction_round_trip_preserves_document_ids(monkeypatch):

@@ -5,7 +5,11 @@ token, no database URL), so these tests need only pytest.
 """
 import pytest
 
-from feedback import FeedbackCallbackError, parse_feedback_callback
+from feedback import (
+    FeedbackCallbackError,
+    named_callback_document_ids,
+    parse_feedback_callback,
+)
 
 
 def test_parses_like():
@@ -14,6 +18,13 @@ def test_parses_like():
 
 def test_parses_dislike():
     assert parse_feedback_callback("fb_dislike_42") == ("dislike", 42)
+
+
+def test_colon_suffix_names_document_ids_without_changing_the_history_id():
+    payload = "fb_dislike_7:doc-a,doc-ghost"
+    assert parse_feedback_callback(payload) == ("dislike", 7)
+    assert named_callback_document_ids(payload) == ["doc-a", "doc-ghost"]
+    assert named_callback_document_ids("fb_dislike_7") is None
 
 
 def test_missing_id_raises():

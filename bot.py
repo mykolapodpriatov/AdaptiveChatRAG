@@ -16,7 +16,13 @@ from database import (
     fetch_chat_history_document_ids,
     init_db,
 )
-from feedback import FeedbackCallbackError, parse_feedback_callback, save_feedback
+from feedback import (
+    FeedbackCallbackError,
+    keep_cited_document_ids,
+    named_callback_document_ids,
+    parse_feedback_callback,
+    save_feedback,
+)
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 import logging
 
@@ -166,21 +172,38 @@ async def process_callback_feedback(callback_query: types.CallbackQuery, state: 
     # real document IDs generate_response() used instead of passing [].
     db = SessionLocal()
     try:
-        document_ids = fetch_chat_history_document_ids(db, history_id)
+        cited = fetch_chat_history_document_ids(db, history_id)
     finally:
         db.close()
 
+    # A payload may name ids the message never cited. Those are not stored
+    # and do not get a penalty. Omitting the suffix keeps the cited ids.
+    named = named_callback_document_ids(callback_query.data or "")
+    ignored: list[str] = []
+    if named is None:
+        document_ids = cited
+    else:
+        document_ids, ignored = keep_cited_document_ids(named, cited)
+
+    ignored_note = ""
+    if ignored:
+        ignored_note = "Ignored documents this message did not cite: " + ", ".join(ignored) + "."
+
     if is_positive:
         save_feedback(history_id, user_id, is_positive=True, correction="", document_ids=document_ids)
-        await callback_query.answer("Thank you for your feedback!")
+        thanks = "Thank you for your feedback!"
+        await callback_query.answer(f"{thanks} {ignored_note}".strip() if ignored_note else thanks)
         return
 
     # 👎: hold off on saving until the user has a chance to supply the
     # correct answer, so process_negative_feedback() gets real correction
-    # text to index instead of an empty string.
+    # text to index instead of an empty string. Only the cited ids are kept.
     await state.set_state(FeedbackStates.awaiting_correction)
     await state.update_data(history_id=history_id, document_ids=document_ids)
-    await callback_query.answer()
+    if ignored_note:
+        await callback_query.answer(ignored_note)
+    else:
+        await callback_query.answer()
     if callback_query.message is not None:
         await callback_query.message.answer(
             "What should the answer have been? Reply with the correct answer."

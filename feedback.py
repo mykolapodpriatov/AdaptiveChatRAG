@@ -38,10 +38,53 @@ def parse_feedback_callback(data: str) -> tuple[str, int]:
     _, action, raw_id = parts
     if action not in _VALID_ACTIONS:
         raise FeedbackCallbackError(f"Unknown feedback action {action!r} in {data!r}")
-    if not raw_id.isdigit():
+    # Optional ``:<id>,<id>`` names documents. The history id stays the
+    # integer before that colon. An underscore after the id is still junk.
+    history_id, _sep, _named = raw_id.partition(":")
+    if not history_id.isdigit():
         raise FeedbackCallbackError(f"Non-numeric feedback id {raw_id!r} in {data!r}")
 
-    return action, int(raw_id)
+    return action, int(history_id)
+
+
+def named_callback_document_ids(data: str) -> list[str] | None:
+    """Ids named after the history id, or None when the payload names none.
+
+    ``fb_dislike_7:doc-a,doc-b`` names two ids. ``fb_dislike_7`` names none,
+    and the caller keeps whatever the message itself cited.
+    """
+    if not isinstance(data, str):
+        return None
+    parts = data.split("_", 2)
+    if len(parts) != 3:
+        return None
+    _history, sep, named = parts[2].partition(":")
+    if not sep:
+        return None
+    return [part.strip() for part in named.split(",") if part.strip()]
+
+
+def keep_cited_document_ids(
+    named: list[str], cited: list[str]
+) -> tuple[list[str], list[str]]:
+    """Split ``named`` into ids the message cited and ids it did not.
+
+    The first list is safe to store and to penalise. The second is dropped.
+    """
+    allowed = {str(item) for item in cited}
+    kept: list[str] = []
+    ignored: list[str] = []
+    seen: set[str] = set()
+    for raw in named:
+        document_id = str(raw).strip()
+        if not document_id or document_id in seen:
+            continue
+        seen.add(document_id)
+        if document_id in allowed:
+            kept.append(document_id)
+        else:
+            ignored.append(document_id)
+    return kept, ignored
 
 
 def save_feedback(
