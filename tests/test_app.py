@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from feedback import save_feedback
+from ranking import DEMOTION_CEILING, OVERFETCH_FACTOR, PENALTY_HALF_LIFE_DAYS
 
 ADMIN_KEY = "test-admin-key"
 
@@ -45,6 +46,21 @@ def test_stats_correct_key_is_200(client, auth_headers):
     assert response.status_code == 200
     body = response.json()
     assert body["total_feedback"] == 0
+
+
+def test_ranking_status_missing_key_is_401(client):
+    response = client.get("/stats/ranking")
+    assert response.status_code == 401
+
+
+def test_ranking_status_locks_the_live_knobs(client, auth_headers):
+    response = client.get("/stats/ranking", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json() == {
+        "demotion_ceiling": DEMOTION_CEILING,
+        "half_life_days": PENALTY_HALF_LIFE_DAYS,
+        "overfetch_factor": OVERFETCH_FACTOR,
+    }
 
 
 def test_history_missing_key_is_401(client):

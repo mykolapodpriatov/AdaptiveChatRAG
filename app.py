@@ -12,6 +12,7 @@ from database import (
     fetch_feedback_rows,
     fetch_session_history,
 )
+from ranking import DEMOTION_CEILING, OVERFETCH_FACTOR, PENALTY_HALF_LIFE_DAYS
 
 _FEEDBACK_CSV_HEADER = [
     "history_id",
@@ -57,6 +58,20 @@ def read_root():
 @app.get("/stats/feedback", dependencies=[Depends(require_admin_api_key)])
 def get_feedback_stats(db: Session = Depends(get_db)):
     return compute_feedback_stats(db)
+
+
+@app.get("/stats/ranking", dependencies=[Depends(require_admin_api_key)])
+def get_ranking_status():
+    """The knobs this process ranks with.
+
+    ``ranking.py`` reads them once at import. Reading the environment again
+    here would report a different process than the one that scores documents.
+    """
+    return {
+        "demotion_ceiling": DEMOTION_CEILING,
+        "half_life_days": PENALTY_HALF_LIFE_DAYS,
+        "overfetch_factor": OVERFETCH_FACTOR,
+    }
 
 
 @app.get("/history/{session_id}", dependencies=[Depends(require_admin_api_key)])
