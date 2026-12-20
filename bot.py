@@ -1,5 +1,4 @@
 import asyncio
-import os
 from typing import cast
 
 from aiogram import Bot, Dispatcher, types
@@ -26,15 +25,16 @@ from feedback import (
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 import logging
 
+from bot_launch import bot_should_skip, configured_bot_token
+
 load_dotenv()
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-if not TELEGRAM_BOT_TOKEN or TELEGRAM_BOT_TOKEN == "mock_token":
-    raise ValueError(
-        "TELEGRAM_BOT_TOKEN is not configured. Set a valid bot token in the environment."
-    )
-
-bot = Bot(token=TELEGRAM_BOT_TOKEN)
+# A missing token must not crash the import. The API panel does not use this
+# module. ``python bot.py`` logs one line and exits.
+if bot_should_skip():
+    bot = None
+else:
+    bot = Bot(token=configured_bot_token())
 dp = Dispatcher(storage=MemoryStorage())
 
 init_db()
@@ -210,7 +210,11 @@ async def process_callback_feedback(callback_query: types.CallbackQuery, state: 
         )
 
 async def main():
+    if bot is None:
+        return
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
+    if bot is None:
+        raise SystemExit(0)
     asyncio.run(main())

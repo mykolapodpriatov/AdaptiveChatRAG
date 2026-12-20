@@ -65,11 +65,12 @@ Those are the numbers this process imported, not a fresh read of the environment
    ```bash
    python database.py
    ```
-5. Run Bot:
+5. Run Bot (needs `TELEGRAM_BOT_TOKEN`). Without that token the process logs
+   one line and exits. It does not print a traceback.
    ```bash
    python bot.py
    ```
-6. Run API:
+6. Run API. This does not need a Telegram token.
    ```bash
    uvicorn app:app --reload
    ```

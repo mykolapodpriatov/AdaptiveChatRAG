@@ -31,6 +31,19 @@ def test_root_is_unauthenticated(client):
     assert response.status_code == 200
 
 
+def test_panel_imports_when_the_telegram_token_is_unset(monkeypatch):
+    """The FastAPI import path does not read a Telegram token."""
+    import importlib
+
+    import app as app_module
+
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_TOKEN", raising=False)
+    reloaded = importlib.reload(app_module)
+    response = TestClient(reloaded.app).get("/")
+    assert response.status_code == 200
+
+
 def test_stats_missing_key_is_401(client):
     response = client.get("/stats/feedback")
     assert response.status_code == 401
