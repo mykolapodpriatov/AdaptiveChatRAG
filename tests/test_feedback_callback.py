@@ -15,6 +15,8 @@ CI only installs pytest/sqlalchemy/fastapi/httpx, so aiogram, dotenv, and rag
 are stubbed before ``bot`` is imported. Mirrors tests/test_bot_sources.py.
 """
 import asyncio
+import importlib
+import logging
 import os
 import sys
 import types
@@ -191,6 +193,21 @@ def _make_bot_history_row(document_ids: list) -> int:
         return cast(int, row.id)
     finally:
         db.close()
+
+
+def test_importing_bot_without_a_token_skips_instead_of_raising(monkeypatch, caplog):
+    import bot
+
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_TOKEN", raising=False)
+    try:
+        with caplog.at_level(logging.WARNING):
+            importlib.reload(bot)
+        assert bot.bot is None
+        assert "Skipping the Telegram bot" in caplog.text
+    finally:
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token-not-mock")
+        importlib.reload(bot)
 
 
 def test_like_callback_saves_feedback_immediately():
