@@ -44,17 +44,18 @@ class Feedback(Base):
     is_positive = Column(Boolean)  # True for like, False for dislike
     correction = Column(Text, nullable=True)  # User's correction text
     document_ids = Column(String)  # Comma separated document IDs used for generation
+    # Nullable on purpose: older rows and callers that only have the callback
+    # payload have no question text. The penalty below stays per document.
+    question = Column(Text, nullable=True)
     timestamp = Column(DateTime, default=datetime.utcnow)
 
 
 class DocumentPenalty(Base):
     """Accumulated negative feedback for one document.
 
-    Per document, not per (query, document). The Telegram callback carries the
-    document ids and the message id but not the question text, so a per-pair
-    penalty is not expressible from what is recorded today without changing
-    what the callback sends. The schema can grow a nullable query key later
-    without moving any of this.
+    Per document, not per (query, document). Feedback.question can hold the
+    question when the caller has it, and stays null otherwise. The penalty
+    itself still ignores that column.
     """
 
     __tablename__ = 'document_penalty'

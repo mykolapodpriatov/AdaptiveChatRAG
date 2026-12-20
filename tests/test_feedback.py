@@ -8,7 +8,7 @@ import sys
 import types
 from unittest.mock import MagicMock
 
-from database import Feedback, SessionLocal
+from database import Feedback, SessionLocal, fetch_document_penalties
 from feedback import save_feedback
 
 
@@ -65,6 +65,47 @@ def test_document_ids_int_to_str_coercion():
         db.close()
 
     assert row.document_ids == "1,2,3"
+    assert row.question is None
+
+
+def test_question_is_stored_when_the_caller_has_it():
+    save_feedback(
+        chat_id=7,
+        user_id="u",
+        is_positive=False,
+        correction="",
+        document_ids=["doc-a"],
+        question="  what is the fee?  ",
+    )
+
+    db = SessionLocal()
+    try:
+        row = db.query(Feedback).one()
+    finally:
+        db.close()
+
+    assert row.question == "what is the fee?"
+
+
+def test_missing_question_still_applies_the_document_penalty(monkeypatch):
+    _stub_rag(monkeypatch)
+    save_feedback(
+        chat_id=1,
+        user_id="u",
+        is_positive=False,
+        correction="",
+        document_ids=["doc-a"],
+    )
+
+    db = SessionLocal()
+    try:
+        row = db.query(Feedback).one()
+        penalties = {item.document_id: item for item in fetch_document_penalties(db)}
+    finally:
+        db.close()
+
+    assert row.question is None
+    assert penalties["doc-a"].negative_count == 1
 
 
 def test_negative_feedback_without_correction_skips_add_documents(monkeypatch):
